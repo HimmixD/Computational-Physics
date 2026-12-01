@@ -1,0 +1,252 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[ngerman]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[a4paper,margin=25mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!50!black,
+    urlcolor=blue!50!black
+}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+\setlist[enumerate]{itemsep=0.3em}
+
+\title{\textbf{Übung 7: LU-Zerlegung}\\[0.4em]
+       \large Task 2 -- Numerische Experimente}
+\author{Computational Physics}
+\date{Wintersemester 2026/27}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+In Task 2 werden die Laufzeit und Genauigkeit der LU-Zerlegung untersucht.
+Verglichen werden eine einfache Implementierung mit Python-Schleifen,
+vektorisierte NumPy-Operationen und die LU-Routinen aus SciPy. Zusätzlich
+werden wiederverwendete Faktorisierungen und der Einfluss von Pivotierung
+auf die numerische Genauigkeit betrachtet.
+\end{abstract}
+
+\section{Aufgabenstellung und numerischer Aufbau}
+
+Eine quadratische Matrix wird in der Form
+\[
+    A=LU
+\]
+zerlegt. Dabei ist \(L\) eine untere Dreiecksmatrix und \(U\) eine obere
+Dreiecksmatrix. Das lineare Gleichungssystem \(Ax=b\) wird anschließend
+durch Vorwärts- und Rückwärtssubstitution gelöst.
+
+Die Experimente in Task 2 behandeln:
+\begin{enumerate}[label=\textbf{2\alph*)}]
+    \item die Skalierung der Faktorisierungs- und Lösezeiten,
+    \item eine vektorisierte Variante der Elimination,
+    \item viele rechte Seiten bei nur einer Faktorisierung,
+    \item den Genauigkeitsgewinn durch Pivotierung beim
+          \(\epsilon\)-System aus Task 1.
+\end{enumerate}
+
+Für die Laufzeitmessungen werden zufällige, diagonaldominante Matrizen
+\(A=G+NI\) verwendet, wobei \(G\) eine normalverteilte Zufallsmatrix und
+\(N\) die Matrixgröße ist. Die Diagonaldominanz sorgt dafür, dass die
+Faktorisierung ohne Pivotierung für diese Laufzeitvergleiche stabil
+durchführbar ist. Die Messwerte hängen von Rechner, Bibliotheken und
+Systemauslastung ab; sie sind daher als Größenordnungen und nicht als
+universelle Konstanten zu verstehen.
+
+Die Schleifenimplementierung wird für \(N=20,\ldots,200\) untersucht, die
+SciPy-Faktorisierung für \(N=100,\ldots,5000\). Zusätzlich werden die
+Vorwärts- und Rückwärtssubstitutionen sowie \texttt{scipy.linalg.lu\_solve}
+separat zeitlich gemessen.
+
+\section{2a -- Skalierung von Faktorisierung und Lösung}
+
+Eine dichte LU-Zerlegung benötigt asymptotisch \(O(N^3)\) Rechenoperationen.
+In einem doppelt-logarithmischen Diagramm wird deshalb für die Faktorisierung
+eine Steigung nahe \(3\) erwartet. Vorwärts- und Rückwärtssubstitution
+benötigen jeweils \(O(N^2)\) Operationen; für den Lösevorgang wird somit eine
+Steigung nahe \(2\) erwartet.
+
+Die Implementierung mit Python-Schleifen führt dieselben grundlegenden
+arithmetischen Operationen aus wie SciPy, hat aber einen deutlich größeren
+Konstantenfaktor: Die Schleifensteuerung wird in Python ausgeführt, während
+SciPy optimierte, kompilierte Routinen verwendet. Die Laufzeitplots trennen
+Faktorisierung und Lösung, damit die Kosten der Zerlegung nicht mit denen
+der Substitution vermischt werden.
+
+Ein Durchlauf ergab folgende empirische Steigungen:
+\begin{center}
+\begin{tabular}{lr}
+    \toprule
+    Verfahren & gemessene Steigung \\
+    \midrule
+    LU mit Python-Schleifen & 3.06 \\
+    LU mit vektorisierten Zeilenupdates & 1.74 \\
+    \texttt{scipy.linalg.lu\_factor} & 2.40 \\
+    Vorwärts- und Rückwärtssubstitution & 1.16 \\
+    \bottomrule
+\end{tabular}
+\end{center}
+
+Die Steigung der Schleifenimplementierung stimmt in diesem Durchlauf gut
+mit der theoretischen \(O(N^3)\)-Skalierung überein. Die übrigen empirischen
+Steigungen weichen stärker von den asymptotischen Werten ab, weil
+Funktionsaufruf- und System-Overhead bei kleinen Matrizen relevant sind und
+die Laufzeiten der BLAS-Routinen schwanken können. Bei \(N=200\) war SciPy
+in diesem Lauf etwa \(640\)-mal schneller als die Python-Schleifen.
+Solche Zeitverhältnisse können auf einem anderen System deutlich anders
+ausfallen.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{task_2a_2b_lu_timing.png}
+    \caption{Laufzeit der LU-Faktorisierung für die Schleifenimplementierung,
+    vektorisierte Zeilenupdates und SciPy.}
+    \label{fig:factorization}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{task_2a_solve_timing.png}
+    \caption{Laufzeit der Vorwärts- und Rückwärtssubstitution nach erfolgter
+    Faktorisierung.}
+    \label{fig:solve}
+\end{figure}
+
+\section{2b -- Vektorisierte Zeilenupdates}
+
+Bei der vektorisierten Variante bleibt die Schleife über die Pivotspalten
+erhalten. Für eine Pivotspalte \(k\) werden jedoch alle Multiplikatoren
+gleichzeitig berechnet:
+\[
+    m_i=\frac{U_{ik}}{U_{kk}}, \qquad i>k.
+\]
+Anschließend werden die verbleibenden Zeilen in einer NumPy-Operation
+aktualisiert:
+\[
+    U_{k+1:,\,k:}
+    \leftarrow
+    U_{k+1:,\,k:}
+    -m\,U_{k,\,k:}.
+\]
+Die Faktoren in \(L\) sind die Multiplikatoren \(m_i\). Das Skript vergleicht
+die so berechneten Matrizen \(L\) und \(U\) mit der ursprünglichen
+Schleifenimplementierung, bevor es die Laufzeiten misst.
+
+Die Anzahl der arithmetischen Operationen bleibt \(O(N^3)\); die
+Vektorisierung ändert also nicht die theoretische Steigung. Sie reduziert
+vor allem den Python-Overhead und damit den Konstantenfaktor. Im gemessenen
+Durchlauf war die vektorisierte Variante bei \(N=200\) etwa \(307\)-mal
+schneller als die Schleifenimplementierung. Die gemessene Steigung von
+\(1.74\) ist wegen der begrenzten Matrixgrößen und des Laufzeit-Overheads
+keine Änderung der theoretischen Komplexität.
+
+\section{2c -- Faktorisierung für mehrere rechte Seiten}
+
+Für jede neue rechte Seite \(b\) führt \texttt{np.linalg.solve(A, b)} die
+Lösung erneut aus, einschließlich der Faktorisierung von \(A\). Bei \(k\)
+rechten Seiten ist die Größenordnung damit
+\[
+    T_{\text{separat}}(k)
+    \sim k\,O(N^3).
+\]
+Wird \(A\) einmal faktorisiert und werden die Faktoren für alle rechten
+Seiten wiederverwendet, gilt dagegen
+\[
+    T_{\text{wiederverwendet}}(k)
+    \sim O(N^3)+k\,O(N^2).
+\]
+Der einmalige Aufwand für die Faktorisierung wird dadurch auf alle rechten
+Seiten verteilt. Der Vorteil wächst mit \(k\), weil jede weitere rechte
+Seite nur noch Vorwärts- und Rückwärtssubstitution benötigt.
+
+Für \(N=1000\) und \(k=100\) war die Wiederverwendung der LU-Faktoren in
+einem Durchlauf etwa \(37\)-mal schneller als \(100\) einzelne Aufrufe von
+\texttt{np.linalg.solve}. Auch dieses Verhältnis ist von Rechner und
+Bibliotheksimplementierung abhängig.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{task_2c_repeated_rhs_timing.png}
+    \caption{Kumulierte Laufzeiten für \(k\) rechte Seiten bei \(N=1000\):
+    erneutes Lösen gegenüber einmaliger Faktorisierung mit wiederverwendeten
+    LU-Faktoren.}
+    \label{fig:repeated-rhs}
+\end{figure}
+
+\section{2d -- Warum Pivotierung wichtig ist}
+
+Betrachtet wird das System
+\[
+    \begin{pmatrix}
+        \epsilon & 1\\
+        1 & 1
+    \end{pmatrix}
+    \begin{pmatrix}x_1\\x_2\end{pmatrix}
+    =
+    \begin{pmatrix}1\\2\end{pmatrix},
+    \qquad
+    \epsilon=10^{-1},10^{-2},\ldots,10^{-20}.
+\]
+Die exakte Lösung lautet
+\[
+    x_{\mathrm{exakt}}=
+    \begin{pmatrix}
+        \dfrac{1}{1-\epsilon}\\[4pt]
+        \dfrac{1-2\epsilon}{1-\epsilon}
+    \end{pmatrix}.
+\]
+
+Ohne Pivotierung ist das erste Pivotelement \(\epsilon\). Die Elimination
+dividiert durch diese kleine Zahl und verstärkt dadurch Rundungsfehler.
+Mit partieller Pivotierung werden die Zeilen vertauscht: Das erste
+Pivotelement ist dann \(1\), das zweite \(1-\epsilon\). Beide bleiben in
+diesem Experiment von null verschieden und nicht klein.
+
+Der Fehler wird als relativer Fehler
+\[
+    E=
+    \frac{\lVert x_{\mathrm{berechnet}}-x_{\mathrm{exakt}}\rVert_2}
+         {\lVert x_{\mathrm{exakt}}\rVert_2}
+\]
+gemessen. Im gezeigten Durchlauf begann der Fehler ohne Pivotierung bei
+\(\epsilon=10^{-12}\) deutlich anzuwachsen und erreichte dort ungefähr
+\(1.6\cdot10^{-5}\). Bei \(\epsilon=10^{-16}\) wurde er mit etwa \(0.86\)
+von der Größenordnung eins; das Ergebnis ist dann unbrauchbar. Mit
+Pivotierung blieb der Fehler in diesem Bereich nahe der
+Gleitkommagenauigkeit. Der genaue Übergang hängt von Rundungsfehlern und
+Implementierung ab.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{task_2d_pivoting_error.png}
+    \caption{Relativer Fehler der Lösung in Abhängigkeit von \(\epsilon\),
+    mit und ohne partielle Pivotierung. Die horizontale Achse läuft von
+    größeren zu kleineren \(\epsilon\)-Werten.}
+    \label{fig:pivoting}
+\end{figure}
+
+\section{Zusammenfassung}
+
+Die Experimente zeigen die erwarteten asymptotischen Kosten von
+\(O(N^3)\) für die Faktorisierung und \(O(N^2)\) für die Substitution.
+Vektorisierte Zeilenupdates behalten die Rechenkomplexität bei, reduzieren
+aber den Python-Overhead. Bei mehreren rechten Seiten spart die
+wiederverwendete Faktorisierung wiederholte \(O(N^3)\)-Arbeit. Das
+\(\epsilon\)-System veranschaulicht schließlich, dass Pivotierung die
+Division durch sehr kleine Pivotelemente vermeidet und dadurch die
+numerische Genauigkeit deutlich verbessert.
+
+\end{document}
