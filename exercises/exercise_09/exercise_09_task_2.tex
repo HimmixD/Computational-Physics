@@ -1,0 +1,245 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[ngerman]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[a4paper,margin=2.4cm,headheight=15pt]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{siunitx}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{fancyhdr}
+
+\definecolor{blue}{HTML}{1F4E79}
+\definecolor{gray}{HTML}{566573}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  urlcolor=blue,
+  pdftitle={Exercise 9 -- Steepest Descent und CG, Task 2},
+  pdfauthor={Computational Physics}
+}
+
+\sisetup{
+  locale=DE,
+  per-mode=symbol,
+  exponent-product=\cdot
+}
+
+\graphicspath{
+  {exercise_09_task_2_output/}
+  {exercises/exercise_09/exercise_09_task_2_output/}
+}
+\captionsetup{font=small,labelfont=bf,justification=centering}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small Computational Physics -- Exercise 9}
+\rhead{\small Steepest Descent und CG}
+\cfoot{\thepage}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\vect}[1]{\boldsymbol{#1}}
+
+\title{
+  \vspace{-1.2cm}
+  \textcolor{blue}{\Large Computational Physics}\\[0.4em]
+  {\huge Exercise 9}\\[0.3em]
+  {\Large Steepest Descent und konjugierte Gradienten}\\[0.25em]
+  {\large Task 2: Experimente mit den Solvern}
+}
+\author{Computational Physics}
+\date{WS 2026/27}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{empty}
+
+\begin{abstract}
+Dieser Bericht untersucht Steepest Descent, Conjugate Gradients (CG),
+GMRES und zwei Präconditionierer am eindimensionalen Poisson-Problem.
+Verglichen werden die Schrittzahlen bei wachsendem $N$, das Verhalten bei
+zeilenweiser Skalierung und die Wirkung von Jacobi sowie unvollständiger
+LU-Zerlegung. Die Abbildungen und Zahlen wurden mit
+\code{exercise\_09\_task\_2.py} erzeugt.
+\end{abstract}
+
+\vspace{0.5em}
+\tableofcontents
+\newpage
+
+\section{Problem und Vorgehen}
+
+Verwendet wird das Poisson-System aus Task 1d. Für $N$ Intervalle gibt es
+$N-1$ Unbekannte, und die Matrix ist
+\begin{equation}
+  A_{ii}=1,\qquad
+  A_{i,i+1}=A_{i+1,i}=-\frac12,\qquad
+  A_{ij}=0 \text{ sonst},\qquad
+  b=\frac{1}{2N^2}\,\vect{1}.
+\end{equation}
+Dabei ist $A\in\mathbb{R}^{(N-1)\times(N-1)}$.
+Alle Iterationsverfahren starten bei $\vect{x}_0=\vect{0}$. Als
+Abbruchkriterium gilt
+\begin{equation}
+  \frac{\lVert b-A\vect{x}_k\rVert_2}{\lVert b\rVert_2}<10^{-8}.
+\end{equation}
+Das Skript verwendet eine sparse Matrixdarstellung. Die Zufallsfaktoren in
+den skalierten Experimenten werden mit festem Seed erzeugt, sodass die
+Ergebnisse reproduzierbar sind.
+
+\section{2a: Kosten und Konvergenz}
+
+Für $N=16,32,\ldots,1024$ wird die Schrittzahl von CG bestimmt. Steepest
+Descent wird entsprechend der Aufgabenstellung bis $N=128$ ausgeführt.
+
+\begin{table}[H]
+\centering
+\caption{Schritte bis zum relativen Residuum unter $10^{-8}$.}
+\begin{tabular}{@{}rrr@{}}
+\toprule
+$N$ & Steepest Descent & CG\\
+\midrule
+16   & 946    & 8\\
+32   & 3\,834 & 16\\
+64   & 15\,422 & 32\\
+128  & 61\,828 & 64\\
+256  & -- & 128\\
+512  & -- & 256\\
+1024 & -- & 512\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{task_2a_cost.png}
+\caption{Iterationszahlen im Log-Log-Diagramm. Die Referenzkurven
+$\kappa$ und $\sqrt{\kappa}$ sind jeweils am ersten Messwert verankert,
+damit ihre Wachstumsraten direkt vergleichbar sind.}
+\label{fig:cost}
+\end{figure}
+
+Die gemessenen Log-Log-Steigungen betragen $2{,}01$ für Steepest Descent und
+$1{,}00$ für CG. Für diese Matrix gilt
+\begin{equation}
+  \kappa(A)=\cot^2\!\left(\frac{\pi}{2N}\right)
+  \approx \frac{4N^2}{\pi^2}.
+\end{equation}
+Damit wächst $\kappa$ proportional zu $N^2$ und $\sqrt{\kappa}$ proportional
+zu $N$. Die Messungen zeigen folglich das erwartete Verhalten: Steepest
+Descent folgt der Skalierung von $\kappa$, CG jener von $\sqrt{\kappa}$.
+
+Für $N=1024$ ist die Schrittzahl von Steepest Descent nicht direkt berechnet
+worden. Eine Extrapolation aus dem Messwert bei $N=128$ ergibt
+\begin{equation}
+  61\,828\left(\frac{1024}{128}\right)^2
+  \approx 3{,}96\cdot 10^6 \text{ Schritte}.
+\end{equation}
+Die starke Zunahme erklärt, weshalb CG für feinere Gitter wesentlich
+effizienter ist.
+
+\section{2b: Zeilenskalierung und GMRES}
+
+Bei $N=64$ wird jede Gleichung mit einem Faktor $s_i\in[1,10]$ multipliziert:
+\begin{equation}
+  SA\vect{x}=Sb,\qquad
+  S=\operatorname{diag}(s_1,\ldots,s_{63}).
+\end{equation}
+Da $S$ invertierbar ist, bleibt die Lösung unverändert. Im Allgemeinen ist
+$SA$ jedoch nicht symmetrisch. CG setzt eine symmetrisch positiv definite
+Matrix voraus; die Symmetrie- und Konjugiertheitseigenschaften, auf denen
+seine Konvergenz beruht, sind hier nicht mehr gegeben. Im Versuch wächst das
+relative Residuum des eigenen CG-Solvers nach 100 Schritten auf
+$1{,}69\cdot10^6$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{task_2b_gmres.png}
+\caption{Relatives Residuum für das zeilenskalierte System. Das Residuum von
+CG wächst, während beide GMRES-Varianten konvergieren.}
+\label{fig:gmres}
+\end{figure}
+
+GMRES mit \code{restart=63} nutzt die volle Krylov-Dimension für die 63
+Unbekannten und konvergiert in 63 Schritten. Mit dem SciPy-Standard
+\code{restart=20} benötigt es 646 Schritte. GMRES speichert eine Basis des
+Krylov-Unterraums sowie eine kleine Hessenberg-Matrix, mit der es in jedem
+Schritt eine Näherung kleinsten Residuals bestimmt. Bei einem Restart wird
+diese Basis verworfen und vom aktuellen Näherungswert aus neu aufgebaut.
+Das begrenzt den Speicherbedarf, kann aber bereits gewonnene Richtungen
+verlieren und die Zahl der nötigen Iterationen deutlich erhöhen.
+
+\section{2c: Präconditionierer}
+
+CG wird auf $A\vect{x}=b$ angewandt; GMRES löst $SA\vect{x}=Sb$. Für den
+Vergleich wird GMRES mit der vollen Krylov-Dimension, also
+\code{restart=63}, ausgeführt. Die Präconditionierer werden an SciPy als
+Inverse des jeweiligen Präconditionierers übergeben (\code{M}).
+
+\begin{table}[H]
+\centering
+\caption{Iterationszahlen mit und ohne Präconditionierung.}
+\begin{tabular}{@{}llr@{}}
+\toprule
+System & Methode & Schritte\\
+\midrule
+$A\vect{x}=b$ & CG, ohne Präconditionierer & 32\\
+$A\vect{x}=b$ & CG, Jacobi ($P=D$) & 32\\
+$A\vect{x}=b$ & CG, \code{spilu} & 1\\
+\addlinespace
+$SA\vect{x}=Sb$ & GMRES, ohne Präconditionierer & 63\\
+$SA\vect{x}=Sb$ & GMRES, Jacobi ($P=D$) & 32\\
+$SA\vect{x}=Sb$ & GMRES, \code{spilu} & 1\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Für das unskalierte System ist $D=\operatorname{diag}(A)=I$. Jacobi ist
+damit die Identität und ändert die Schrittzahl von CG nicht. Für das
+skalierte System gilt $\operatorname{diag}(SA)=S$. Die linke
+Jacobi-Präconditionierung ergibt
+\begin{equation}
+  D^{-1}SA=A,\qquad D^{-1}Sb=b.
+\end{equation}
+Sie entfernt hier die unterschiedliche Zeilenskalierung; die GMRES-Schrittzahl
+sinkt von 63 auf 32.
+
+In diesem Problem ist $A$ tridiagonal. Die LU-Zerlegung benötigt keinen
+zusätzlichen Fill-in, sodass \code{spilu} hier die Matrix bis auf
+Rundungsfehler exakt zerlegt. Der Präconditionierer wirkt damit wie
+$A^{-1}$ und löst das System in einem Schritt. Das ist im Allgemeinen kein
+kostenloser Vorteil: die Zerlegung benötigt Rechenzeit und Speicher, und
+jeder Präconditionierschritt erfordert Dreieckslösungen. Bei anderen
+Matrizen kann ILU außerdem erheblichen Fill-in erzeugen oder nur eine
+ungenauere Näherung der Inversen liefern.
+
+\section{Zusammenfassung}
+
+Die Poisson-Experimente bestätigen die unterschiedlichen Skalierungen:
+Steepest Descent benötigt ungefähr $O(N^2)$ Schritte, CG ungefähr $O(N)$.
+Die Zeilenskalierung erhält zwar die Lösung, zerstört aber im Allgemeinen
+die Symmetrie, sodass CG nicht mehr geeignet ist; GMRES löst das System
+zuverlässig. Jacobi korrigiert die Skalierung im Fall $SA$, während es für
+$A$ wegen $D=I$ wirkungslos ist. Die ILU-Zerlegung benötigt hier nur einen
+Löseschritt, weil die tridiagonale Struktur keine zusätzlichen Einträge
+erzeugt.
+
+\vfill
+\textcolor{gray}{\small
+Auswertung: \code{exercise\_09\_task\_2.py}
+\qquad
+Plots: \code{exercise\_09\_task\_2\_output/}}
+
+\end{document}
