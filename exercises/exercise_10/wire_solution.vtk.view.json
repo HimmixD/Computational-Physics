@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "source": "wire_solution.vtk",
+  "view": {
+    "viewDirection": [
+      -0.03281210967075653,
+      0.4185365859907118,
+      0.9076070138811145
+    ],
+    "cameraUp": [
+      0,
+      1,
+      0
+    ],
+    "orthographic": false,
+    "displayMode": "wireframe",
+    "clip": null
+  },
+  "collapsedPanels": [
+    "edits-panel",
+    "advanced-group"
+  ]
+}
